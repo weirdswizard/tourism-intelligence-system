@@ -1,0 +1,18 @@
+html, body, #root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;   /* 🔥 removes ALL scrollbars */
+}
+
+body {
+  background: black;
+  color: white;
+  font-family: Arial;
+}
+
+button {
+  margin: 5px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
