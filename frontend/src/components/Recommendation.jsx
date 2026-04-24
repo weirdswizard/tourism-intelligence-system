@@ -1,32 +1,28 @@
 import { useEffect, useState } from "react";
 import { fetchRecommendations } from "../services/api";
 
-function Recommendation({ month }) {
-  const [data, setData] = useState([]);
+function RecommendationPanel({ month, show }) {
+  const [places, setPlaces] = useState([]);
 
   useEffect(() => {
-    if (!month) return;
+    if (!show) return;
 
-    fetchRecommendations(month)
-      .then(res => setData(res.slice(0, 2))) // TOP 2
-      .catch(() => setData([]));
-  }, [month]);
+    fetchRecommendations(month).then(setPlaces);
+  }, [month, show]);
+
+  if (!show) return null;
 
   return (
-    <div style={{ marginTop: "20px" }}>
+    <div style={{ marginTop: "20px", color: "white" }}>
       <h2>🔥 Top 2 Places</h2>
 
-      {data.length === 0 ? (
-        <p>No data</p>
-      ) : (
-        data.map((d, i) => (
-          <div key={i}>
-            {d.country} - {d.city}
-          </div>
-        ))
-      )}
+      {places.map((p, i) => (
+        <p key={i}>
+          {p.country} - {p.city}
+        </p>
+      ))}
     </div>
   );
 }
 
-export default Recommendation;
+export default RecommendationPanel;

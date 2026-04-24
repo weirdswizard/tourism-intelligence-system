@@ -5,13 +5,17 @@ const months = [
   "Jul","Aug","Sep","Oct","Nov","Dec"
 ];
 
-function ControlPanel({ setMonth, onShowRecommendations }) {
+function ControlPanel({ setMonth, setShowRec }) {
   const [index, setIndex] = useState(0);
 
   const handleChange = (e) => {
-    const i = Number(e.target.value);
-    setIndex(i);
-    setMonth(months[i]);
+    const newIndex = Number(e.target.value);
+    setIndex(newIndex);
+
+    // 🔥 debounce update
+    setTimeout(() => {
+      setMonth(months[newIndex]);
+    }, 300);
   };
 
   return (
@@ -24,25 +28,11 @@ function ControlPanel({ setMonth, onShowRecommendations }) {
         max="11"
         value={index}
         onChange={handleChange}
-        style={{ width: "100%" }}
       />
 
-      <h3 style={{ color: "#00ffc3" }}>
-        {months[index]}
-      </h3>
+      <h3>{months[index]}</h3>
 
-      <button
-        onClick={onShowRecommendations}
-        style={{
-          marginTop: "15px",
-          padding: "10px",
-          width: "100%",
-          background: "#00ffc3",
-          border: "none",
-          color: "black",
-          cursor: "pointer"
-        }}
-      >
+      <button onClick={() => setShowRec(true)}>
         Show Recommendations
       </button>
     </div>

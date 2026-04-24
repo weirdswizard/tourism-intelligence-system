@@ -1,68 +1,84 @@
+import { useEffect, useState, useRef } from "react";
 import GlobeGL from "react-globe.gl";
-import { useEffect, useState } from "react";
 import { fetchDemand } from "../services/api";
-
-// 🌍 FIXED COUNTRY COORDINATES (CENTER POINTS)
-const countryCoords = {
-  India: { lat: 20.5937, lng: 78.9629 },
-  China: { lat: 35.8617, lng: 104.1954 },
-  France: { lat: 46.2276, lng: 2.2137 },
-  Spain: { lat: 40.4637, lng: -3.7492 },
-  Japan: { lat: 36.2048, lng: 138.2529 }
-};
 
 function Globe({ month }) {
   const [points, setPoints] = useState([]);
+  const globeRef = useRef();
 
   useEffect(() => {
-    if (!month) return;
+    const timeout = setTimeout(() => {
+      loadData();
+    }, 400); // 🔥 debounce
 
-    fetchDemand(month)
-      .then((data) => {
-        let pts = [];
-
-        Object.keys(data).forEach((country) => {
-          if (!countryCoords[country]) return;
-
-          data[country].forEach((city) => {
-            pts.push({
-              lat: countryCoords[country].lat + (Math.random() - 0.5) * 5,
-              lng: countryCoords[country].lng + (Math.random() - 0.5) * 5,
-
-              color:
-                city.tourism_index > 70
-                  ? "rgba(255,0,0,0.7)"   // 🔴 High
-                  : city.tourism_index > 40
-                  ? "rgba(255,200,0,0.7)" // 🟡 Medium
-                  : "rgba(0,255,150,0.7)" // 🟢 Low
-            });
-          });
-        });
-
-        console.log("POINTS:", pts); // 🔥 DEBUG
-
-        setPoints(pts);
-      })
-      .catch((err) => {
-        console.error("API ERROR:", err);
-        setPoints([]);
-      });
+    return () => clearTimeout(timeout);
   }, [month]);
 
-  return (
-    <GlobeGL
-      width={window.innerWidth * 0.7}
-      height={window.innerHeight}
-      globeImageUrl="//unpkg.com/three-globe/example/img/earth-night.jpg"
-      backgroundColor="black"
+  const loadData = async () => {
+    try {
+      const data = await fetchDemand(month);
 
-      pointsData={points}
-      pointLat="lat"
-      pointLng="lng"
-      pointColor="color"
-      pointAltitude={0}
-      pointRadius={0.5}
-    />
+      if (!data) {
+        console.warn("⚠️ API failed — keeping old points");
+        return; // 🔥 DO NOT CLEAR
+      }
+
+      let pts = [];
+
+      Object.entries(data).forEach(([country, cities]) => {
+        if (!Array.isArray(cities)) return;
+
+        cities.forEach((city) => {
+          const lat = Number(city.lat);
+          const lng = Number(city.lng);
+
+          if (isNaN(lat) || isNaN(lng)) return;
+
+          pts.push({
+            lat,
+            lng,
+            size: 0.25,
+            color: "rgba(255, 80, 80, 0.7)", // 🔥 semi-transparent circles
+          });
+        });
+      });
+
+      console.log("✅ Points:", pts.length);
+
+      setPoints(pts);
+
+      if (globeRef.current) {
+        globeRef.current.pointOfView({ altitude: 2 }, 1000);
+      }
+
+    } catch (err) {
+      console.error("🔥 Load error:", err);
+    }
+  };
+
+  return (
+    <div style={{ width: "100vw", height: "100vh" }}>
+      <GlobeGL
+        ref={globeRef}
+        width={window.innerWidth}
+        height={window.innerHeight}
+        globeImageUrl="//unpkg.com/three-globe/example/img/earth-night.jpg"
+
+        pointsData={points}
+        pointLat="lat"
+        pointLng="lng"
+
+        // 🔥 THIS FIXES "STICKS"
+        pointAltitude={0}
+        pointRadius={0.4}
+        pointColor={(p) => p.color}
+
+        pointsMerge={true}
+
+        atmosphereColor="lightskyblue"
+        atmosphereAltitude={0.2}
+      />
+    </div>
   );
 }
 
