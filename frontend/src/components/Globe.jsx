@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import GlobeGL from "react-globe.gl";
 import { fetchDemand } from "../services/api";
 
@@ -6,24 +6,47 @@ function Globe({ month }) {
   const [points, setPoints] = useState([]);
   const globeRef = useRef();
 
+  // 🌍 Smooth globe rotation
   useEffect(() => {
-    const timeout = setTimeout(() => {
-      loadData();
-    }, 400); // 🔥 debounce
+    if (!globeRef.current) return;
 
-    return () => clearTimeout(timeout);
-  }, [month]);
+    const controls = globeRef.current.controls();
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.35;
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+  }, []);
 
-  const loadData = async () => {
+  // 🔥 FIX: get event based on month
+  const getEventForMonth = (city, month) => {
+    if (!month) return "No major event";
+
+    const m = month.toLowerCase();
+
+    // case 1: events object
+    if (city.events && typeof city.events === "object") {
+      return (
+        city.events[month] ||
+        city.events[m] ||
+        "No major event"
+      );
+    }
+
+    // case 2: event_jan, event_feb...
+    if (city[`event_${m}`]) {
+      return city[`event_${m}`];
+    }
+
+    // fallback
+    return city.event || "No major event";
+  };
+
+  const loadData = useCallback(async () => {
     try {
       const data = await fetchDemand(month);
+      if (!data) return;
 
-      if (!data) {
-        console.warn("⚠️ API failed — keeping old points");
-        return; // 🔥 DO NOT CLEAR
-      }
-
-      let pts = [];
+      const groupedPoints = new Map();
 
       Object.entries(data).forEach(([country, cities]) => {
         if (!Array.isArray(cities)) return;
@@ -31,33 +54,88 @@ function Globe({ month }) {
         cities.forEach((city) => {
           const lat = Number(city.lat);
           const lng = Number(city.lng);
+          const value = Number(city.tourism_index);
 
-          if (isNaN(lat) || isNaN(lng)) return;
+          if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(value)) {
+            return;
+          }
 
-          pts.push({
-            lat,
-            lng,
-            size: 0.25,
-            color: "rgba(255, 80, 80, 0.7)", // 🔥 semi-transparent circles
-          });
+          const key = `${lat.toFixed(4)}:${lng.toFixed(4)}`;
+          const existing = groupedPoints.get(key);
+
+          if (existing) {
+            existing.total += value;
+            existing.count += 1;
+          } else {
+            groupedPoints.set(key, {
+              lat,
+              lng,
+              city: city.city,
+              country,
+              total: value,
+              count: 1,
+
+              // ✅ FIXED
+              event: getEventForMonth(city, month),
+              season: city.season || "Normal season",
+            });
+          }
         });
       });
 
-      console.log("✅ Points:", pts.length);
+      const rawPoints = Array.from(groupedPoints.values()).map((p) => ({
+        lat: p.lat,
+        lng: p.lng,
+        city: p.city,
+        country: p.country,
+        value: p.total / p.count,
+        event: p.event,
+        season: p.season,
+      }));
+
+      if (!rawPoints.length) return;
+
+      const values = rawPoints.map((p) => p.value);
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+
+      const pts = rawPoints.map((p) => {
+        const norm = (p.value - min) / (max - min || 1);
+        const v = Math.max(norm, 0.08);
+
+        const r = Math.floor(255 * v);
+        const g = Math.floor(80 * (1 - v));
+        const b = Math.floor(255 * (1 - v));
+
+        return {
+          lat: p.lat,
+          lng: p.lng,
+          city: p.city,
+          country: p.country,
+          tourism_index: p.value,
+          event: p.event,
+          season: p.season,
+          size: 0.15 + v * 0.4,
+          color: `rgba(${r}, ${g}, ${b}, 0.95)`
+        };
+      });
 
       setPoints(pts);
 
-      if (globeRef.current) {
-        globeRef.current.pointOfView({ altitude: 2 }, 1000);
-      }
-
     } catch (err) {
-      console.error("🔥 Load error:", err);
+      console.error("Load error:", err);
     }
-  };
+  }, [month]);
+
+  useEffect(() => {
+    if (!month) return;
+
+    const t = setTimeout(loadData, 300);
+    return () => clearTimeout(t);
+  }, [loadData, month]);
 
   return (
-    <div style={{ width: "100vw", height: "100vh" }}>
+    <div className="globe-stage">
       <GlobeGL
         ref={globeRef}
         width={window.innerWidth}
@@ -65,15 +143,32 @@ function Globe({ month }) {
         globeImageUrl="//unpkg.com/three-globe/example/img/earth-night.jpg"
 
         pointsData={points}
-        pointLat="lat"
-        pointLng="lng"
+        pointLat={(d) => d.lat}
+        pointLng={(d) => d.lng}
+        pointAltitude={0.006}
+        pointRadius={(d) => d.size}
+        pointColor={(d) => d.color}
 
-        // 🔥 THIS FIXES "STICKS"
-        pointAltitude={0}
-        pointRadius={0.4}
-        pointColor={(p) => p.color}
+        pointsMerge={false}
+        pointsTransitionDuration={800}
 
-        pointsMerge={true}
+        // 🔥 TOOLTIP WITH EVENTS
+        pointLabel={(d) => `
+          <div style="
+            background: rgba(0,0,0,0.85);
+            padding: 10px;
+            border-radius: 10px;
+            color: white;
+            min-width: 160px;
+          ">
+            <strong>${d.city}</strong><br/>
+            <span>${d.country}</span><br/><br/>
+
+            🔥 Event: ${d.event}<br/>
+            📅 Season: ${d.season}<br/>
+            📊 Index: ${Number(d.tourism_index).toFixed(1)}
+          </div>
+        `}
 
         atmosphereColor="lightskyblue"
         atmosphereAltitude={0.2}

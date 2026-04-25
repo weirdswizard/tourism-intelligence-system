@@ -13,46 +13,73 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# =========================
-# ROOT ENDPOINT
-# =========================
+MONTH_MAP = {
+    "jan": 1,
+    "feb": 2,
+    "mar": 3,
+    "apr": 4,
+    "may": 5,
+    "jun": 6,
+    "jul": 7,
+    "aug": 8,
+    "sep": 9,
+    "oct": 10,
+    "nov": 11,
+    "dec": 12,
+}
+
+
+def parse_month(month: str) -> int:
+    value = str(month or "Jan").strip()
+    numeric = None
+
+    try:
+        numeric = int(value)
+    except ValueError:
+        numeric = None
+
+    if numeric and 1 <= numeric <= 12:
+        return numeric
+
+    return MONTH_MAP.get(value[:3].lower(), 1)
+
+
 @app.get("/")
 def root():
     return {
         "message": "Tourism Demand Forecasting API is running",
-        "endpoints": ["/demand?month=jan", "/recommendations?month=jan"]
+        "endpoints": ["/demand?month=Jan", "/recommendations?month=Jan"],
     }
 
-# =========================
-# DEBUG ENDPOINT
-# =========================
+
 @app.get("/debug")
 def debug_info():
-    """Debug endpoint to check dataframe state"""
     return {
         "total_rows": len(df),
         "columns": df.columns.tolist(),
         "unique_months": sorted(df["month_num"].unique().tolist()),
         "unique_countries": df["country"].unique().tolist(),
-        "sample_data": df[["country", "state", "month_num", "latitude", "longitude", "predicted"]].head(3).to_dict(orient="records"),
+        "sample_data": df[
+            ["country", "state", "month_num", "latitude", "longitude", "predicted"]
+        ].head(3).to_dict(orient="records"),
         "predicted_range": {
             "min": float(df["predicted"].min()),
-            "max": float(df["predicted"].max())
-        }
+            "max": float(df["predicted"].max()),
+        },
     }
 
-# =========================
-# DEMAND API
-# =========================
+
 @app.get("/demand")
-def demand(month: str):
+def demand(month: str = "Jan"):
     import numpy as np
 
-    # 🔥 CLEAN DATA (prevents JSON crash)
-    clean_df = df.replace([np.inf, -np.inf], np.nan).dropna()
+    month_num = parse_month(month)
 
-    # 🔥 IGNORE MONTH FILTER TEMPORARILY (FOR DEBUG)
-    filtered = clean_df.copy()
+    clean_df = df.replace([np.inf, -np.inf], np.nan).dropna(
+        subset=["country", "state", "month_num", "latitude", "longitude", "predicted"]
+    )
+
+    filtered = clean_df[clean_df["month_num"] == month_num]
 
     result = {}
 
@@ -65,6 +92,27 @@ def demand(month: str):
         if lat == 0 or lng == 0:
             continue
 
+        # 🔥 EVENT FIX (MAIN PART)
+        event = row.get("event")
+        if not event or str(event).strip() == "":
+            if tourism > 90:
+                event = "🔥 Peak tourist season"
+            elif tourism > 80:
+                event = "🌍 Popular travel period"
+            elif tourism < 60:
+                event = "📉 Off season"
+            else:
+                event = "📌 Normal tourism"
+
+        # 🔥 OPTIONAL: SEASON LOGIC
+        season_map = {
+            12: "Winter", 1: "Winter", 2: "Winter",
+            3: "Spring", 4: "Spring", 5: "Spring",
+            6: "Summer", 7: "Summer", 8: "Summer",
+            9: "Autumn", 10: "Autumn", 11: "Autumn",
+        }
+        season = season_map.get(month_num, "Unknown")
+
         if country not in result:
             result[country] = []
 
@@ -72,25 +120,22 @@ def demand(month: str):
             "city": str(row.get("state", "Unknown")),
             "lat": lat,
             "lng": lng,
-            "tourism_index": tourism
+            "tourism_index": tourism,
+
+            # 🔥 ADD THESE (CRITICAL)
+            "event": str(event),
+            "season": season
         })
 
     return result
-# =========================
-# RECOMMENDATIONS
-# =========================
+
+
 @app.get("/recommendations")
-def recommendations(month: str):
-    month_map = {
-        "jan":1,"feb":2,"mar":3,"apr":4,"may":5,"jun":6,
-        "jul":7,"aug":8,"sep":9,"oct":10,"nov":11,"dec":12
-    }
-
-    month_num = month_map.get(month.strip()[:3].lower())
-
+def recommendations(month: str = "Jan"):
+    month_num = parse_month(month)
     filtered = df[df["month_num"] == month_num]
 
-    predictions = []
+    predictions = {}
 
     for row in filtered.to_dict(orient="records"):
         val = row.get("predicted", 0)
@@ -98,10 +143,17 @@ def recommendations(month: str):
         if val is None or isinstance(val, float) and (math.isnan(val) or math.isinf(val)):
             val = 0
 
-        predictions.append({
+        key = (str(row["country"]), str(row["state"]))
+        score = float(val)
+        current = predictions.get(key)
+
+        if current and current["score"] >= score:
+            continue
+
+        predictions[key] = {
             "country": row["country"],
             "city": row["state"],
-            "score": float(val)
-        })
+            "score": score,
+        }
 
-    return sorted(predictions, key=lambda x: x["score"], reverse=True)[:2]
+    return sorted(predictions.values(), key=lambda x: x["score"], reverse=True)[:2]

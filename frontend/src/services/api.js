@@ -2,9 +2,9 @@ const BASE = "http://127.0.0.1:8000";
 
 export const fetchDemand = async (month) => {
   try {
-    console.log(`🌐 Fetching demand for month: ${month}`);
+    console.log("fetchDemand month:", month);
 
-    const res = await fetch(`${BASE}/demand?month=${month}`);
+    const res = await fetch(`${BASE}/demand?month=${encodeURIComponent(month)}`);
 
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
@@ -12,22 +12,21 @@ export const fetchDemand = async (month) => {
 
     const data = await res.json();
 
-    console.log("✅ Demand API response:", data);
+    console.log("Demand API response:", data);
 
     return data;
-
   } catch (err) {
-    console.error("❌ Demand API error:", err.message);
+    console.error("Demand API error:", err.message);
 
-    return null; // 🔥 FIX: don't return {}
+    return null;
   }
 };
 
 export const fetchRecommendations = async (month) => {
   try {
-    console.log(`🌐 Fetching recommendations for: ${month}`);
+    console.log("fetchRecommendations month:", month);
 
-    const res = await fetch(`${BASE}/recommendations?month=${month}`);
+    const res = await fetch(`${BASE}/recommendations?month=${encodeURIComponent(month)}`);
 
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
@@ -36,10 +35,9 @@ export const fetchRecommendations = async (month) => {
     const data = await res.json();
 
     return data;
-
   } catch (err) {
-    console.error("❌ Recommendation API error:", err.message);
+    console.error("Recommendation API error:", err.message);
 
-    return null; // 🔥 FIX: don't return []
+    return null;
   }
 };
