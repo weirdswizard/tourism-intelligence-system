@@ -44,18 +44,19 @@ Each dataset includes:
 
 ### 1. Clone the Project
 
---bash 
-
+```bash
 git clone <your-repo-link>
 cd tourism-website
 
 2. Backend Setup
+
 cd backend
 
 # Create virtual environment
 python -m venv .venv
 
 # Activate environment
+
 # Windows:
 .venv\Scripts\activate
 
@@ -68,9 +69,11 @@ pip install fastapi uvicorn pandas numpy xgboost
 # Run backend server
 uvicorn main:app --reload
 
+Backend will run at:
+
 http://127.0.0.1:8000
 
-. Frontend Setup
+3. Frontend Setup
 
 Open a new terminal:
 
